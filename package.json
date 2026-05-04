@@ -1,0 +1,33 @@
+{
+  "name": "bluebot-examples-typescript",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Runnable TypeScript examples that call the Bluebot API using a generated OpenAPI client.",
+  "type": "module",
+  "scripts": {
+    "openapi:generate": "openapi-typescript https://prod:bluebot.com/management/v1/api-json -o ./src/schema.d.ts",
+    "typecheck": "tsc --noEmit",
+    "list-organizations": "tsx src/examples/list-organizations.ts",
+    "list-devices": "tsx src/examples/list-devices.ts",
+    "historical-last-hour": "tsx src/examples/historical-last-hour.ts",
+    "historical-raw-5min": "tsx src/examples/historical-raw-5min.ts",
+    "historical-daily-totals": "tsx src/examples/historical-daily-totals.ts",
+    "historical-count-only": "tsx src/examples/historical-count-only.ts",
+    "adaptive-1day": "tsx src/examples/adaptive-1day.ts",
+    "adaptive-7day": "tsx src/examples/adaptive-7day.ts",
+    "adaptive-30day-tz": "tsx src/examples/adaptive-30day-tz.ts",
+    "latest-all-metrics": "tsx src/examples/latest-all-metrics.ts",
+    "latest-lastseen-multi": "tsx src/examples/latest-lastseen-multi.ts",
+    "latest-uptime-1h": "tsx src/examples/latest-uptime-1h.ts"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.0",
+    "openapi-fetch": "^0.15.0"
+  },
+  "devDependencies": {
+    "@types/node": "^25.6.0",
+    "openapi-typescript": "^7.10.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.6.0"
+  }
+}
