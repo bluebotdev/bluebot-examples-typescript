@@ -213,33 +213,26 @@ export interface components {
              * @description Resolution used to satisfy the request.
              * @enum {string}
              */
-            resolution: "raw" | "1min" | "5min" | "10min" | "1hour";
+            resolution: "raw" | "1min" | "5min" | "10min" | "1hour" | "day" | "month" | "total";
             /** @description IANA timezone applied to bucket timestamps (if any). */
             timezone?: string | null;
-            /** @description Page size echoed back (datapoints mode only). */
+            /** @description Page size echoed back. For `total` always 1. */
             limit?: number;
-            /** @description Offset echoed back (datapoints mode only). */
+            /** @description Offset echoed back. For `total` always 0. */
             offset?: number;
-            /** @description Datapoints (datapoints mode only). Columns vary by resolution: raw returns `recorded_at, flow_rate, flow_duration, flow_amount, quality, signal_strength, network_rssi, onboard_temperature`; aggregated views return `bucket_<x>` plus avg/min/max columns for each metric. */
+            /** @description Datapoints. Columns vary by resolution: `raw` returns `recorded_at, flow_rate, flow_duration, flow_amount, quality, signal_strength, network_rssi, onboard_temperature`; `1min`/`5min`/`10min`/`1hour` return `bucket_<x>` plus avg/min/max/total columns for each metric; `day`/`month` return `bucket` plus the same agg columns (computed on-demand over the `1hour` view); `total` returns a single row of agg columns with no `bucket`. For derived resolutions: `total_flow_amount` is exact; `min_*`/`max_*` are exact; `avg_flow_rate` is the time-weighted throughput (`total_flow_amount` / bucket minutes); the other `avg_*` columns are an unweighted mean of the hourly means and are approximate. */
             data?: {
                 [key: string]: unknown;
             }[];
             /** @description Row count (when `count=true`). */
             count?: number;
-            /** @description Sum total — a single number (when `sum=true` without `group`), or an array of bucket totals (when `sum=true` with `group`). */
-            sum?: number | components["schemas"]["GroupedSumEntry"][];
-            /**
-             * @description Echoed when `sum=true` with grouping.
-             * @enum {string}
-             */
-            group?: "day" | "month";
         };
         AdaptiveResponse: {
             /**
              * @description Resolution chosen by the adaptive algorithm — the highest resolution whose row count fits within `maxDatapoints`.
              * @enum {string}
              */
-            resolution: "raw" | "1min" | "5min" | "10min" | "1hour";
+            resolution: "raw" | "1min" | "5min" | "10min" | "1hour" | "day" | "month" | "total";
             /** @description Total rows at the chosen resolution within the range. */
             count: number;
             /** @description True only when even the lowest-fidelity (1hour) view exceeded `maxDatapoints` — the data is then capped. */
@@ -289,24 +282,15 @@ export interface components {
              * @description Resolution chosen for the quality metric (lowest-fidelity bucket that fits the range), or null if quality not requested.
              * @enum {string|null}
              */
-            qualityResolution: "raw" | "1min" | "5min" | "10min" | "1hour" | null;
+            qualityResolution: "raw" | "1min" | "5min" | "10min" | "1hour" | "day" | "month" | "total" | null;
             /**
              * @description Resolution used for uptime, or null if uptime not requested.
              * @enum {string|null}
              */
-            uptimeResolution: "raw" | "1min" | "5min" | "10min" | "1hour" | null;
+            uptimeResolution: "raw" | "1min" | "5min" | "10min" | "1hour" | "day" | "month" | "total" | null;
             /** @description Total expected buckets at `uptimeResolution` over the range (0 if uptime not requested). */
             expectedBuckets: number;
             data: components["schemas"]["LatestEntry"][];
-        };
-        GroupedSumEntry: {
-            /**
-             * Format: date-time
-             * @description Bucket start. When `timezone` is set, this is wall-clock time in that zone; otherwise UTC.
-             */
-            bucket: string;
-            /** @description Sum of flow_amount in the bucket. */
-            total: number;
         };
     };
     responses: never;
@@ -409,8 +393,8 @@ export interface operations {
     FlowController_getDatapoints: {
         parameters: {
             query: {
-                /** @description Resolution of data to return. `raw` reads thin.device_datapoints; the others read the matching continuous-aggregate view. */
-                resolution: "raw" | "1min" | "5min" | "10min" | "1hour";
+                /** @description Bucket size. `raw` reads fix.device_datapoints_corrected (per-event rows); `1min`/`5min`/`10min`/`1hour` read the matching continuous-aggregate view; `day`/`month` are time-bucketed on-demand over the `1hour` view; `total` returns a single row aggregated across the whole matched range. All non-raw resolutions return the same column shape (`bucket` + avg/min/max/total columns). */
+                resolution: "raw" | "1min" | "5min" | "10min" | "1hour" | "day" | "month" | "total";
                 /** @description Inclusive lower bound for the bucket/timestamp (ISO 8601). */
                 from?: string;
                 /** @description Inclusive upper bound for the bucket/timestamp (ISO 8601). */
@@ -421,13 +405,9 @@ export interface operations {
                 offset?: number;
                 /** @description When true, return only `{ resolution, count }` instead of datapoints. */
                 count?: boolean;
-                /** @description When true, return SUM(flow_amount) for the matched rows. Combine with `group` for per-day/per-month rollups. */
-                sum?: boolean;
-                /** @description Bucket sums by `day` or `month`. Only valid alongside `sum=true`. Honors `timezone` for bucket boundaries. */
-                group?: "day" | "month";
-                /** @description IANA timezone (e.g. `America/Los_Angeles`). When set, bucket timestamps in the response are returned as wall-clock time in this zone, and `group` boundaries align to it. */
+                /** @description IANA timezone (e.g. `America/Los_Angeles`). When set, bucket timestamps in the response are returned as wall-clock time in this zone, and `day`/`month` bucket boundaries align to it. */
                 timezone?: string;
-                /** @description Repeatable filter expressed as `field:op:value`. Allowed operators: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`. Allowed fields (raw): `flowRate`, `flowAmount`, `flowDuration`, `quality`, `signalStrength`, `networkRssi`, `onboardTemperature`. Allowed fields (aggregated): same as raw minus `flowDuration`, plus `minFlowRate`, `maxFlowRate`, `minQuality`, `maxQuality`, `minSignalStrength`, `maxSignalStrength`, `minNetworkRssi`, `maxNetworkRssi`, `minOnboardTemperature`, `maxOnboardTemperature`. On aggregated views, the unprefixed name maps to the `avg_*` column. */
+                /** @description Repeatable filter expressed as `field:op:value`. Allowed operators: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`. Allowed fields (raw): `flowRate`, `flowAmount`, `flowDuration`, `quality`, `signalStrength`, `networkRssi`, `onboardTemperature`. Allowed fields (aggregated): same as raw minus `flowDuration`, plus `minFlowRate`, `maxFlowRate`, `minQuality`, `maxQuality`, `minSignalStrength`, `maxSignalStrength`, `minNetworkRssi`, `maxNetworkRssi`, `minOnboardTemperature`, `maxOnboardTemperature`. On aggregated views (including `day`/`month`/`total`, which scan the `1hour` source), the unprefixed name maps to the `avg_*` column. */
                 filter?: string[];
             };
             header?: never;

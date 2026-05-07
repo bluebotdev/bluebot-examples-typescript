@@ -8,11 +8,9 @@ const { data, error } = await client.GET(
     params: {
       path: { id },
       query: {
-        resolution: "1hour",
+        resolution: "day",
         from: isoDaysAgo(30),
         to: isoNow(),
-        sum: true,
-        group: "day",
         timezone: "America/Los_Angeles",
       },
     },
