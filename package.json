@@ -12,6 +12,7 @@
     "historical-last-hour": "tsx src/examples/historical-last-hour.ts",
     "historical-raw-5min": "tsx src/examples/historical-raw-5min.ts",
     "historical-daily-totals": "tsx src/examples/historical-daily-totals.ts",
+    "historical-today-total": "tsx src/examples/historical-today-total.ts",
     "historical-count-only": "tsx src/examples/historical-count-only.ts",
     "adaptive-1day": "tsx src/examples/adaptive-1day.ts",
     "adaptive-7day": "tsx src/examples/adaptive-7day.ts",

@@ -44,6 +44,7 @@ Re-run it whenever the API spec changes — TypeScript will surface breaking cha
 | `npm run historical-last-hour`    | `GET /management/v1/flow/datapoints/{id}` | 5-minute buckets, last hour.        |
 | `npm run historical-raw-5min`     | `GET /management/v1/flow/datapoints/{id}` | Raw rows, last 5 minutes.           |
 | `npm run historical-daily-totals` | `GET /management/v1/flow/datapoints/{id}` | Daily totals over the past 30 days. |
+| `npm run historical-today-total`  | `GET /management/v1/flow/datapoints/{id}` | Today's total, in your timezone.    |
 | `npm run historical-count-only`   | `GET /management/v1/flow/datapoints/{id}` | Just the row count.                 |
 | `npm run adaptive-1day`           | `GET /management/v1/flow/adaptive/{id}`   | ~500 datapoints over 24 hours.      |
 | `npm run adaptive-7day`           | `GET /management/v1/flow/adaptive/{id}`   | ~1000 datapoints over 7 days.       |
