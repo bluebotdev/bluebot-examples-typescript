@@ -63,8 +63,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Datapoints (or aggregations) for one device.
-         * @description :id accepts a UUID, serial number, or networkUniqueIdentifier. Serial-number and networkUniqueIdentifier lookups are restricted to active devices; inactive devices can only be addressed by UUID.
+         * Datapoints (or rolled-up aggregations) for one device.
+         * @description Use `resolution` to pick the bucket size: `raw` returns per-event rows; `1min`/`5min`/`10min`/`1hour` read pre-built continuous-aggregate views; `day`/`month` are time-bucketed on-demand over the `1hour` view; `total` returns a single aggregated row across the whole matched range. Larger buckets cost less. :id accepts a UUID, serial number, or networkUniqueIdentifier. Serial-number and networkUniqueIdentifier lookups are restricted to active devices; inactive devices can only be addressed by UUID.
          */
         get: operations["FlowController_getDatapoints"];
         put?: never;
@@ -103,10 +103,70 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Latest summary metrics (uptime, lastSeen, quality) for up to 50 devices.
-         * @description ids may mix UUIDs, serial numbers, and networkUniqueIdentifiers. Serial-number and networkUniqueIdentifier entries match only active devices; inactive devices must be addressed by UUID and will be omitted otherwise.
+         * Latest summary metrics (uptime, lastSeen, lastDatapoint, quality) for up to 50 devices.
+         * @description ids may mix UUIDs, serial numbers, and networkUniqueIdentifiers. Serial-number and networkUniqueIdentifier entries match only active devices; inactive devices must be addressed by UUID and will be omitted otherwise. `lastDatapoint` returns the most recent raw row (timestamp + sensor fields) within the range; `lastSeen` returns only that row’s timestamp.
          */
         get: operations["FlowController_getLatest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/v1/device/{id}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The last known value of each thing a device reports of itself.
+         * @description A valve's position, a water sensor's reading, a battery level, an alarm, each setting, each with the time of the report that last carried it. Stored as the reports arrive, so it answers at once for a device that reports only every few hours.
+         */
+        get: operations["DeviceHistoryController_getState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/v1/device/{id}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The reports a device sent, newest first.
+         * @description Each report a valve or a water sensor sent, and a meter's zero status, settings and firmware each time they changed, with the keys each report changed. A meter answers a command this way: after a zero point command, its reports carry the calibration's progress and result. Paginated with `limit` and `offset`; `total` counts every match.
+         */
+        get: operations["DeviceHistoryController_getReports"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/management/v1/device/{id}/commands": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The commands sent to a device, newest first.
+         * @description Each command the platform received for the device (a zero point, a pipe setting, a valve told to open or close), with what sent it and what the platform did with it. `outcome` says what the platform did, never whether the device got the command: read what the device reported afterwards from `/device/{id}/reports` with `from` set to the command's `receivedAt` and `order=asc`. Paginated with `limit` and `offset`; `total` counts every match.
+         */
+        get: operations["DeviceHistoryController_getCommands"];
         put?: never;
         post?: never;
         delete?: never;
@@ -122,6 +182,7 @@ export interface components {
         Organization: {
             id: string;
             name: string;
+            active?: boolean;
             /** Format: date-time */
             created: string;
             /** Format: date-time */
@@ -140,40 +201,27 @@ export interface components {
         i: Record<string, never>;
         Device: {
             id: string;
+            /** @enum {string} */
+            category: "EndDevice" | "Gateway" | "valve" | "WaterSensor";
             serialNumber: string;
             /** Format: date-time */
             created: string;
             /** Format: date-time */
             updated: string;
-            /** Format: date-time */
-            boundPeriodStartDate: string;
             label: string;
-            commissioned: boolean;
-            /** Format: date-time */
-            lastMessageReceived: string;
             /** Format: date-time */
             installedOn: string;
             installed: boolean;
-            color: string;
             costPerGallon: components["schemas"]["i"];
-            dailyBudget: components["schemas"]["i"];
             alertsActive: boolean;
             kFactor: components["schemas"]["i"];
-            groupWatched: boolean;
-            parentWatched: boolean;
-            deviceWatched: boolean;
             deviceTimeZone: string;
             model: string;
-            silenceSystemAlerts: boolean;
-            pauseSystemAlerts: boolean;
-            deviceGroupId?: string;
-            accountId?: string;
             organizationId?: string;
             resellerId?: string;
+            /** @description Per-device configuration values, synced out to redis for the MQTT broker. */
+            config?: Record<string, never> | null;
             distributorId?: string;
-            legacyId?: number;
-            favorite: boolean;
-            deviceType: string;
             networkUniqueIdentifier: string;
             /** @description Active billing subscriptions for this device */
             billingSubscriptions?: string[];
@@ -198,6 +246,23 @@ export interface components {
             plan?: {
                 [key: string]: unknown;
             } | null;
+        };
+        TransferDeviceBillingStatus: {
+            sourceSubscriptionsCanceled: boolean;
+            targetSubscriptionCreated: boolean;
+            errors: string[];
+        };
+        TransferDeviceResponseDto: {
+            device: components["schemas"]["Device"];
+            billing: components["schemas"]["TransferDeviceBillingStatus"];
+        };
+        TransferDevicePreviewResponseDto: {
+            preview: Record<string, never>;
+            planKey: string | null;
+            billingInterval: string;
+            additional: Record<string, never>;
+            plan: Record<string, never>;
+            sourceSubscription: Record<string, never>;
         };
         PaginatedDeviceResponse: {
             /** @description Array of items */
@@ -260,6 +325,17 @@ export interface components {
             min: number | null;
             max: number | null;
         };
+        LatestDatapoint: {
+            /** Format: date-time */
+            recordedAt: string;
+            flowRate: number | null;
+            flowDuration: number | null;
+            flowAmount: number | null;
+            quality: number | null;
+            signalStrength: number | null;
+            networkRssi: number | null;
+            onboardTemperature: number | null;
+        };
         LatestEntry: {
             /** Format: uuid */
             deviceId: string;
@@ -274,6 +350,8 @@ export interface components {
             uptime?: components["schemas"]["LatestUptime"];
             /** @description Quality min/max (if `quality` requested). */
             quality?: components["schemas"]["LatestQuality"];
+            /** @description Most recent raw datapoint within the range (if `lastDatapoint` requested); null if no rows in the window. */
+            lastDatapoint?: components["schemas"]["LatestDatapoint"] | null;
         };
         LatestResponse: {
             /** @description Resolved time window. */
@@ -291,6 +369,152 @@ export interface components {
             /** @description Total expected buckets at `uptimeResolution` over the range (0 if uptime not requested). */
             expectedBuckets: number;
             data: components["schemas"]["LatestEntry"][];
+        };
+        DeviceStateValue: {
+            /**
+             * @description What the value is. A valve's or a water sensor's: `valve`, `temperature`, `water_leak`, `backup_power`, `battery`, `hardware`, `firmware`, `parameters.<name>` or `alarm.<type>`. A meter's: `zero_status`, `pipe.<name>`, `measure_config.<name>` or `firmware`.
+             * @example valve
+             */
+            key: string;
+            /**
+             * @description The value as the device reported it, with its text beside each code: the same object its report carries under this key on `valve/pub` or `sensor/pub`.
+             * @example {
+             *       "status": 100,
+             *       "status_text": "open",
+             *       "error": 0,
+             *       "error_text": "none"
+             *     }
+             */
+            value: {
+                [key: string]: unknown;
+            };
+            /**
+             * Format: date-time
+             * @description When the platform received the newest report that carried this value, whether or not it changed.
+             */
+            reportedAt: string;
+        };
+        DeviceStateResponse: {
+            /** Format: uuid */
+            deviceId: string;
+            /** @description The last known value of each thing the device reports of itself, by key. Empty for a device that has reported nothing since its reports began to be stored. */
+            data: components["schemas"]["DeviceStateValue"][];
+        };
+        DeviceReport: {
+            /** @description The report's identity: the same for a report the platform received twice. */
+            eventId: string;
+            /**
+             * Format: date-time
+             * @description When the platform received the report.
+             */
+            recordedAt: string;
+            /**
+             * @description What reported: `valve`, `sensor` or `meter`.
+             * @example valve
+             */
+            kind: string;
+            /**
+             * @description The state keys the report carried.
+             * @example [
+             *       "temperature",
+             *       "water_leak",
+             *       "valve"
+             *     ]
+             */
+            groups: string[];
+            /**
+             * @description The keys among `groups` whose value differs from the device's previous one, or that it reported for the first time.
+             * @example [
+             *       "valve"
+             *     ]
+             */
+            changed: string[];
+            /** @description The report as it reads, grouped by measurement, as published on `valve/pub` or `sensor/pub`. A meter's: its `zero_status`, `pipe`, `measure_config` and `firmware`. */
+            data: {
+                [key: string]: unknown;
+            };
+        };
+        DeviceReportsResponse: {
+            /** Format: uuid */
+            deviceId: string;
+            /** @description Page size echoed back. */
+            limit: number;
+            /** @description Offset echoed back. */
+            offset: number;
+            /** @description How many reports match, across every page. */
+            total: number;
+            /** @description The reports, newest first unless `order` is `asc`. */
+            data: components["schemas"]["DeviceReport"][];
+        };
+        DeviceCommandOutcome: {
+            /**
+             * @description What the platform did with the command. `sent`: a downlink went out for a LoRaWAN device. `forwarded`: it was delivered to a Wi-Fi meter's connection. `applied`: a setting the platform keeps itself, so nothing went to the device. `refused`: the platform wouldn't run it, and `reason` says why. `nothing_sent`: it ran and sent nothing, most often a command this kind of device doesn't take. `not_acknowledged`: what was sent wasn't acknowledged, and the command runs again. `failed`: the platform couldn't run it. It never says whether the device got the command: what the device reported afterwards does (`/device/{id}/reports`).
+             * @example sent
+             * @enum {string}
+             */
+            result: "sent" | "forwarded" | "applied" | "refused" | "nothing_sent" | "not_acknowledged" | "failed";
+            /**
+             * @description Why a command was `refused`. Null for every other result.
+             * @example null
+             */
+            reason: string | null;
+            /**
+             * Format: date-time
+             * @description When the platform was done with the command, the last time it ran it.
+             */
+            handledAt: string;
+            /**
+             * @description How many times the platform ran the command: more than once when what it sent wasn't acknowledged.
+             * @example 1
+             */
+            runs: number;
+        };
+        DeviceCommand: {
+            /** @description The command's identity: one command, one id. */
+            eventId: string;
+            /**
+             * Format: date-time
+             * @description When the platform received the command.
+             */
+            receivedAt: string;
+            /**
+             * @description The command's name. A meter's is its payload's only key: `szv` (zero point), `sps` (pipe scan), `spm`, `spd` and `spt` (pipe material, outer diameter and wall thickness), `slfc` (low-flow cutoff), `fr` (frame request). A valve's or a water sensor's is its payload's `command`: `open`, `close`, `set_parameter`, `get_parameters`, `status`. Null for a payload with neither.
+             * @example szv
+             */
+            command: string | null;
+            /**
+             * @description The payload as it was sent, when it was JSON: almost always an object. A command with nothing to set carries the text `"null"` as its value.
+             * @example {
+             *       "szv": "null"
+             *     }
+             */
+            payload: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * @description The payload as text, when it wasn't JSON. Null otherwise.
+             * @example null
+             */
+            payloadText: string | null;
+            /**
+             * @description What sent the command: `flodash`, `ios`, `android`, `staff` (Bluebot's staff), `job` (a scheduled job, such as a pipe scan), `platform` (the platform itself, following up on an earlier command), `bridge`, `qc-mobile`, `supplier-mobile`, `internal` or `other`. An integration of your own shows as `other`, or under a name of its own.
+             * @example flodash
+             */
+            source: string;
+            /** @description What the platform did with the command. Null when that wasn't recorded, as for a command from before outcomes were kept. */
+            outcome: components["schemas"]["DeviceCommandOutcome"] | null;
+        };
+        DeviceCommandsResponse: {
+            /** Format: uuid */
+            deviceId: string;
+            /** @description Page size echoed back. */
+            limit: number;
+            /** @description Offset echoed back. */
+            offset: number;
+            /** @description How many commands match, across every page. */
+            total: number;
+            /** @description The commands, newest first unless `order` is `asc`. */
+            data: components["schemas"]["DeviceCommand"][];
         };
     };
     responses: never;
@@ -358,20 +582,14 @@ export interface operations {
                 order?: string;
                 /** @description column order by */
                 orderBy?: string;
-                /** @description whereConditions - JSON string that will be parsed into filter object */
-                filter?: string;
                 /** @description Return paginated response with data and total count */
                 pagination?: boolean;
-                /** @description date range start */
-                rangeStart?: string;
-                /** @description date range end */
-                rangeEnd?: string;
                 /** @description device serial number */
                 serialNumber?: string;
                 /** @description device network identifier */
                 networkUniqueIdentifier?: string;
-                /** @description Filter by active status. true = active only (default), false = inactive only, null = no filter */
-                active?: boolean | null;
+                /** @description Filter by active status. Omit or 'true' = active only (default); 'false' = inactive only; 'null' = no filter. */
+                active?: "true" | "false" | "null";
             };
             header?: never;
             path?: never;
@@ -393,7 +611,7 @@ export interface operations {
     FlowController_getDatapoints: {
         parameters: {
             query: {
-                /** @description Bucket size. `raw` reads fix.device_datapoints_corrected (per-event rows); `1min`/`5min`/`10min`/`1hour` read the matching continuous-aggregate view; `day`/`month` are time-bucketed on-demand over the `1hour` view; `total` returns a single row aggregated across the whole matched range. All non-raw resolutions return the same column shape (`bucket` + avg/min/max/total columns). */
+                /** @description Bucket size. `raw` reads fix.device_datapoints_corrected (per-event rows); `1min`/`5min`/`10min`/`1hour` read the matching continuous-aggregate view; `day`/`month` are time-bucketed on-demand over the `1hour` view; `total` returns a single row aggregated across the whole matched range — its source table is picked from the requested range (`from`/`to`): the coarsest aggregate whose bucket fits the range, or `raw` for sub-minute ranges; defaults to `1hour` when the range is unbounded. All non-raw resolutions return the same column shape (`bucket` + avg/min/max/total columns). */
                 resolution: "raw" | "1min" | "5min" | "10min" | "1hour" | "day" | "month" | "total";
                 /** @description Inclusive lower bound for the bucket/timestamp (ISO 8601). */
                 from?: string;
@@ -465,8 +683,8 @@ export interface operations {
             query: {
                 /** @description Comma-separated list of device identifiers (UUIDs, serial numbers, or networkUniqueIdentifiers — may mix). Up to 50 entries. */
                 ids: string;
-                /** @description Comma-separated list of metrics to compute per device. Any subset of `uptime`, `lastSeen`, `quality`. */
-                metrics: ("uptime" | "lastSeen" | "quality")[];
+                /** @description Comma-separated list of metrics to compute per device. Any subset of `uptime`, `lastSeen`, `lastDatapoint`, `quality`. `lastDatapoint` returns the most recent raw row within the range (timestamp plus all sensor fields); `lastSeen` returns only that row’s timestamp. */
+                metrics: ("uptime" | "lastSeen" | "lastDatapoint" | "quality")[];
                 /** @description Inclusive lower bound for the metric window (ISO 8601). Defaults to `to - 24h`. */
                 from?: string;
                 /** @description Inclusive upper bound for the metric window (ISO 8601). Defaults to now. */
@@ -486,6 +704,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LatestResponse"];
+                };
+            };
+        };
+    };
+    DeviceHistoryController_getState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Device identifier. Accepts a UUID (matches any device, active or inactive), a serial number, or a networkUniqueIdentifier. When a serial number or networkUniqueIdentifier is supplied, only active devices are matched. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceStateResponse"];
+                };
+            };
+        };
+    };
+    DeviceHistoryController_getReports: {
+        parameters: {
+            query?: {
+                /** @description Inclusive lower bound, by when the platform received it (ISO 8601). */
+                from?: string;
+                /** @description Inclusive upper bound, by when the platform received it (ISO 8601). */
+                to?: string;
+                /** @description Page size. Max 200. */
+                limit?: number;
+                /** @description How many to skip, for offset pagination. */
+                offset?: number;
+                /** @description `desc` gives the newest first, `asc` the oldest first: with `from`, what happened after a moment, in the order it did. */
+                order?: "desc" | "asc";
+                /** @description Only the reports that changed this state key, or any key under it: `valve` (it opened or closed), `water_leak`, `alarm` (any alarm), `parameters.heartbeat_interval_min`. */
+                changed?: string;
+                /** @description When true, only the reports that changed something known of the device: a valve's or a sensor's heartbeats that repeat what was known are left out. */
+                changedOnly?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Device identifier. Accepts a UUID (matches any device, active or inactive), a serial number, or a networkUniqueIdentifier. When a serial number or networkUniqueIdentifier is supplied, only active devices are matched. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceReportsResponse"];
+                };
+            };
+        };
+    };
+    DeviceHistoryController_getCommands: {
+        parameters: {
+            query?: {
+                /** @description Inclusive lower bound, by when the platform received it (ISO 8601). */
+                from?: string;
+                /** @description Inclusive upper bound, by when the platform received it (ISO 8601). */
+                to?: string;
+                /** @description Page size. Max 200. */
+                limit?: number;
+                /** @description How many to skip, for offset pagination. */
+                offset?: number;
+                /** @description `desc` gives the newest first, `asc` the oldest first: with `from`, what happened after a moment, in the order it did. */
+                order?: "desc" | "asc";
+                /** @description Only the commands of this name: a meter's `szv` (zero point), `spm` (pipe material), `fr` (frame request); a valve's `open`, `close`, `set_parameter`. */
+                command?: string;
+                /** @description Only the commands this sent: `flodash`, `ios`, `android`, `staff`, `job`, `platform` and the rest of `source`. */
+                source?: string;
+                /** @description When true, the commands that only ask the device to report are left out (`fr`, `get_parameters`, `status`, `refresh`): what stays is what set or did something. */
+                excludeReads?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Device identifier. Accepts a UUID (matches any device, active or inactive), a serial number, or a networkUniqueIdentifier. When a serial number or networkUniqueIdentifier is supplied, only active devices are matched. */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceCommandsResponse"];
                 };
             };
         };

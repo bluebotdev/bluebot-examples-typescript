@@ -5,7 +5,7 @@
   "description": "Runnable TypeScript examples that call the Bluebot API using a generated OpenAPI client.",
   "type": "module",
   "scripts": {
-    "openapi:generate": "openapi-typescript https://prod:bluebot.com/management/v1/api-json -o ./src/schema.d.ts",
+    "openapi:generate": "openapi-typescript https://prod.bluebot.com/management/v1/api-json -o ./src/schema.d.ts",
     "typecheck": "tsc --noEmit",
     "list-organizations": "tsx src/examples/list-organizations.ts",
     "list-devices": "tsx src/examples/list-devices.ts",
@@ -18,7 +18,14 @@
     "adaptive-30day-tz": "tsx src/examples/adaptive-30day-tz.ts",
     "latest-all-metrics": "tsx src/examples/latest-all-metrics.ts",
     "latest-lastseen-multi": "tsx src/examples/latest-lastseen-multi.ts",
-    "latest-uptime-1h": "tsx src/examples/latest-uptime-1h.ts"
+    "latest-uptime-1h": "tsx src/examples/latest-uptime-1h.ts",
+    "commands-latest": "tsx src/examples/commands-latest.ts",
+    "commands-changes-week": "tsx src/examples/commands-changes-week.ts",
+    "commands-zero-point": "tsx src/examples/commands-zero-point.ts",
+    "reports-changes": "tsx src/examples/reports-changes.ts",
+    "reports-after-command": "tsx src/examples/reports-after-command.ts",
+    "reports-valve-moves": "tsx src/examples/reports-valve-moves.ts",
+    "state-all": "tsx src/examples/state-all.ts"
   },
   "dependencies": {
     "dotenv": "^16.4.0",
